@@ -793,8 +793,8 @@ const Dashboard = () => {
 
       {/* Bid Modal */}
       {showBidModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-lg max-w-md w-full p-6">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50" onClick={() => setShowBidModal(false)}>
+          <div className="bg-white rounded-lg max-w-md w-full p-6 relative z-50" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-xl font-bold text-gray-800 mb-4">Submit Bid</h3>
             <div className="mb-4 p-3 bg-gray-50 rounded-lg">
               <h4 className="font-semibold">{selectedJob?.title}</h4>
