@@ -70,6 +70,48 @@ router.post('/register', async (req, res) => {
   }
 });
 
+router.put("/profile", authMiddleware, async (req, res) => {
+  try {
+    const db = getDb();
+
+    const { name, city, mobile_number, address } = req.body;
+
+    await db.collection("users").updateOne(
+      { id: req.user.id },
+      {
+        $set: {
+          name,
+          city,
+          mobile_number,
+          address
+        }
+      }
+    );
+
+    const updatedUser = await db.collection("users").findOne({
+      id: req.user.id
+    });
+
+    return res.json({
+      user: {
+        id: updatedUser.id,
+        email: updatedUser.email,
+        name: updatedUser.name,
+        city: updatedUser.city,
+        mobile_number: updatedUser.mobile_number,
+        address: updatedUser.address,
+        user_type: updatedUser.user_type,
+        created_at: updatedUser.created_at
+      }
+    });
+  } catch (err) {
+    console.error(err);
+    return res.status(500).json({
+      detail: "Server Error"
+    });
+  }
+});
+
 router.post('/login', async (req, res) => {
   try {
     const db = getDb();

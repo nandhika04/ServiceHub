@@ -5,7 +5,7 @@ from datetime import datetime
 import uuid
 
 class HyperLocalMarketplaceAPITester:
-    def __init__(self, base_url="https://localserve-hub.preview.emergentagent.com/api"):
+    def __init__(self, base_url="https://service-hub-nandhika.vercel.app/api"):
         self.base_url = base_url
         self.customer_token = None
         self.provider_token = None
