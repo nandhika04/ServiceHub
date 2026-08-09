@@ -26,17 +26,18 @@ router.post('/', authMiddleware, async (req, res) => {
 
     const id = uuidv4();
     const bid = {
-      id,
-      job_id,
-      provider_id: user.id,
-      provider_name: user.name,
-      provider_rating,
-      proposed_price,
-      message,
-      estimated_duration,
-      status: 'submitted',
-      created_at: new Date()
-    };
+  id,
+  job_id,
+  job_title: job.title,
+  provider_id: user.id,
+  provider_name: user.name,
+  provider_rating,
+  proposed_price,
+  message,
+  estimated_duration,
+  status: 'submitted',
+  created_at: new Date()
+};
 
     await db.collection('bids').insertOne(bid);
     await db.collection('jobs').updateOne({ id: job_id }, { $inc: { bids_count: 1 } });
@@ -85,16 +86,67 @@ router.get('/job/:job_id', authMiddleware, async (req, res) => {
 router.get('/my', authMiddleware, async (req, res) => {
   try {
     const db = getDb();
-    const user = await db.collection('users').findOne({ id: req.user.id });
-    if (!user) return res.status(401).json({ detail: 'User not found' });
-    if (user.user_type !== 'provider')
-      return res.status(403).json({ detail: 'Only providers can view their bids' });
 
-    const bids = await db.collection('bids').find({ provider_id: user.id }).sort({ created_at: -1 }).limit(100).toArray();
-    return res.json(bids);
+    const user = await db.collection('users').findOne({
+      id: req.user.id
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        detail: 'User not found'
+      });
+    }
+
+    if (user.user_type !== 'provider') {
+      return res.status(403).json({
+        detail: 'Only providers can view their bids'
+      });
+    }
+
+    const bids = await db.collection('bids')
+      .find({
+        provider_id: req.user.id
+      })
+      .sort({
+        created_at: -1
+      })
+      .toArray();
+
+    const bidsWithJobs = await Promise.all(
+      bids.map(async (bid) => {
+        const job = await db.collection('jobs').findOne({
+          id: bid.job_id
+        });
+
+        console.log(
+          'BID:',
+          bid.id,
+          'JOB ID:',
+          bid.job_id,
+          'JOB TITLE:',
+          job?.title
+        );
+
+        return {
+          ...bid,
+          job_title: job?.title || 'Untitled Job'
+        };
+      })
+    );
+
+    console.log(
+      'BIDS WITH JOBS:',
+      JSON.stringify(bidsWithJobs, null, 2)
+    );
+
+    return res.json(bidsWithJobs);
+
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ detail: 'Server error' });
+    console.error('Get my bids error:', err);
+
+    return res.status(500).json({
+      detail: 'Server error'
+    });
   }
 });
 

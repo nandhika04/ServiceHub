@@ -581,7 +581,7 @@ const Dashboard = () => {
                   <div key={bid.id} className="bg-white rounded-lg shadow p-6">
                     <div className="flex justify-between items-start mb-4">
                       <div>
-                        <h3 className="text-lg font-semibold text-gray-800">Bid for Job #{bid.job_id.slice(-6)}</h3>
+                        <h3 className="text-lg font-semibold text-gray-800">Bid for Job {bid.job_title}</h3>
                         <p className="text-gray-600">Proposed Price: ₹{bid.proposed_price}</p>
                       </div>
                       <span className={`px-3 py-1 rounded-full text-sm font-medium ${
