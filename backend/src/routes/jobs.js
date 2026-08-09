@@ -114,47 +114,82 @@ router.get('/:job_id/bids', authMiddleware, async (req, res) => {
 router.get('/provider/accepted', authMiddleware, async (req, res) => {
   try {
     const db = getDb();
-    const user = await db.collection('users').findOne({ id: req.user.id });
-    if (!user) return res.status(401).json({ detail: 'User not found' });
-    if (user.user_type !== 'provider')
-      return res.status(403).json({ detail: 'Only providers can view their accepted jobs' });
 
-    // Find jobs where this provider has an accepted bid
+    const user = await db.collection('users').findOne({
+      id: req.user.id
+    });
+
+    if (!user) {
+      return res.status(401).json({
+        detail: 'User not found'
+      });
+    }
+
+    if (user.user_type !== 'provider') {
+      return res.status(403).json({
+        detail: 'Only providers can view accepted jobs'
+      });
+    }
+
     const acceptedBids = await db.collection('bids').find({
       provider_id: user.id,
       status: 'accepted'
+    }).sort({
+      created_at: -1
     }).toArray();
+
+    console.log('Logged in provider:', user.id);
+    console.log('Accepted bids:', acceptedBids);
 
     if (acceptedBids.length === 0) {
       return res.json([]);
     }
 
     const jobIds = acceptedBids.map(bid => bid.job_id);
+
     const jobs = await db.collection('jobs').find({
-      id: { $in: jobIds },
-      status: 'in_progress'
+      id: {
+        $in: jobIds
+      }
+    }).sort({
+      created_at: -1
     }).toArray();
 
-    // Add customer contact details to each job
+    console.log('Accepted jobs:', jobs);
+
     const jobsWithContacts = await Promise.all(
       jobs.map(async (job) => {
-        const customer = await db.collection('users').findOne({ id: job.customer_id });
+        const acceptedBid = acceptedBids.find(
+          bid => bid.job_id === job.id
+        );
+
+        const customer = await db.collection('users').findOne({
+          id: job.customer_id
+        });
+
         return {
           ...job,
+          provider_id: user.id,
+          accepted_bid_id: acceptedBid?.id || null,
           customer_name: customer?.name || 'Unknown',
           customer_email: customer?.email || 'Not provided',
           customer_mobile: customer?.mobile_number || null,
           customer_address: customer?.address || null,
-          customer_city: customer?.city || 'Unknown',
-          accepted_bid_id: acceptedBids.find(bid => bid.job_id === job.id)?.id
+          customer_city: customer?.city || 'Unknown'
         };
       })
     );
 
+    console.log('Final response:', jobsWithContacts);
+
     return res.json(jobsWithContacts);
+
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ detail: 'Server error' });
+    console.error('Accepted jobs error:', err);
+
+    return res.status(500).json({
+      detail: 'Server error'
+    });
   }
 });
 
@@ -245,6 +280,158 @@ router.delete('/:job_id', authMiddleware, async (req, res) => {
   } catch (err) {
     console.error(err);
     return res.status(500).json({ detail: 'Server error' });
+  }
+});
+
+router.post("/:job_id/complete", authMiddleware, async (req, res) => {
+  try {
+    const db = getDb();
+
+    const provider = await db.collection("users").findOne({
+      id: req.user.id,
+    });
+
+    if (!provider)
+      return res.status(401).json({
+        detail: "User not found",
+      });
+
+    if (provider.user_type !== "provider")
+      return res.status(403).json({
+        detail: "Only providers can complete jobs",
+      });
+
+    const bid = await db.collection("bids").findOne({
+      job_id: req.params.job_id,
+      provider_id: provider.id,
+      status: "accepted",
+    });
+
+    if (!bid)
+      return res.status(404).json({
+        detail: "Accepted bid not found",
+      });
+
+    const job = await db.collection("jobs").findOne({
+      id: req.params.job_id,
+    });
+
+    if (!job)
+      return res.status(404).json({
+        detail: "Job not found",
+      });
+
+    if (job.status !== "in_progress")
+      return res.status(400).json({
+        detail: "Job is not in progress",
+      });
+
+    await db.collection("jobs").updateOne(
+      {
+        id: req.params.job_id,
+      },
+      {
+        $set: {
+          status: "waiting_confirmation",
+          provider_completed_at: new Date(),
+        },
+      }
+    );
+
+    res.json({
+      message: "Waiting for customer confirmation",
+    });
+
+  } catch (err) {
+    console.log(err);
+    res.status(500).json({
+      detail: "Server Error",
+    });
+  }
+});
+
+router.post("/:job_id/confirm", authMiddleware, async (req, res) => {
+  try {
+
+    const db = getDb();
+
+    const customer = await db.collection("users").findOne({
+      id: req.user.id,
+    });
+
+    if (!customer)
+      return res.status(401).json({
+        detail: "User not found",
+      });
+
+    if (customer.user_type !== "customer")
+      return res.status(403).json({
+        detail: "Only customers can confirm",
+      });
+
+    const job = await db.collection("jobs").findOne({
+      id: req.params.job_id,
+    });
+
+    if (!job)
+      return res.status(404).json({
+        detail: "Job not found",
+      });
+
+    if (job.customer_id !== customer.id)
+      return res.status(403).json({
+        detail: "Access denied",
+      });
+
+    if (job.status !== "waiting_confirmation")
+      return res.status(400).json({
+        detail: "Provider has not completed this job",
+      });
+
+    await db.collection("jobs").updateOne(
+      {
+        id: req.params.job_id,
+      },
+      {
+        $set: {
+          status: "completed",
+          completed_at: new Date(),
+        },
+      }
+    );
+
+    const acceptedBid = await db.collection("bids").findOne({
+      job_id: req.params.job_id,
+      status: "accepted",
+    });
+
+    if (acceptedBid) {
+
+      await db.collection("provider_profiles").updateOne(
+        {
+          user_id: acceptedBid.provider_id,
+        },
+        {
+          $inc: {
+            completed_jobs: 1,
+          },
+        }
+      );
+
+    }
+
+    res.json({
+      message: "Job completed successfully"
+    });
+
+  } catch (err) {
+
+    console.log(err);
+
+    res.status(500).json({
+      detail: "Server Error"
+    });
+
   }
 });
 

@@ -130,11 +130,16 @@ router.post('/:bid_id/accept', authMiddleware, async (req, res) => {
       { $set: { status: 'rejected' } }
     );
 
-    // Update job status to in_progress
     await db.collection('jobs').updateOne(
-      { id: bid.job_id },
-      { $set: { status: 'in_progress', accepted_bid_id: req.params.bid_id } }
-    );
+  { id: bid.job_id },
+  {
+    $set: {
+      status: 'in_progress',
+      accepted_bid_id: req.params.bid_id,
+      provider_id: bid.provider_id
+    }
+  }
+);
 
     // Get customer contact details
     const customer = await db.collection('users').findOne({ id: job.customer_id });
